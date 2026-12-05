@@ -1,0 +1,13 @@
+{
+  "name": "@pariksha/migrate",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@pariksha/platform": "1.0.0",
+    "pg": "^8.13.1"
+  },
+  "type": "module"
+}

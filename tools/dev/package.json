@@ -1,0 +1,8 @@
+{
+  "name": "@pariksha/dev",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "tsc -p tsconfig.json" },
+  "dependencies": { "@pariksha/platform": "1.0.0", "@pariksha/contracts": "1.0.0" }
+}

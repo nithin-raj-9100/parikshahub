@@ -1,0 +1,8 @@
+{
+  "name": "@pariksha/scanning-hub-sim",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "tsc -p tsconfig.json", "dev": "tsx watch src/index.ts" },
+  "dependencies": { "express": "^4.21.2" }
+}
