@@ -1,0 +1,717 @@
+openapi: 3.1.0
+info:
+  title: ParikshaHub Public & Department API
+  version: 1.0.0
+  description: >
+    REST API exposed by the ParikshaHub API Gateway (`services/gateway`) for candidates,
+    administrators, finance officers, scanning hubs, subject experts, recruiting departments,
+    public QR verification, and vendor/gateway webhooks.
+servers:
+  - url: https://parikshahub-production-4309dad7.up.railway.app
+    description: Railway production deployment
+  - url: http://localhost:3000
+    description: Local Docker Compose / Supervisor gateway
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    hubToken:
+      type: apiKey
+      in: header
+      name: x-internal-token
+    gatewayWebhookHmac:
+      type: apiKey
+      in: header
+      name: x-gateway-signature
+    smsWebhookHmac:
+      type: apiKey
+      in: header
+      name: x-sms-signature
+    whatsappWebhookHmac:
+      type: apiKey
+      in: header
+      name: x-whatsapp-signature
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: { type: object, additionalProperties: true }
+        traceId: { type: string }
+    LoginRequest:
+      type: object
+      required: [login, password]
+      properties:
+        login: { type: string, example: APP-DEMO-0000001 }
+        password: { type: string, example: candidate123 }
+    LoginResponse:
+      type: object
+      properties:
+        token: { type: string }
+        user:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            role: { type: string, enum: [candidate, admin, finance, scanning, expert, department] }
+            name: { type: string }
+            email: { type: string, nullable: true }
+            applicationNo: { type: string, nullable: true }
+            departmentId: { type: string, nullable: true }
+    ApplicationInput:
+      type: object
+      required: [examId, postId, districtPreferences, dob, name]
+      properties:
+        examId: { type: string, example: exam-demo }
+        postId: { type: string, example: post-0001 }
+        departmentId: { type: string, nullable: true }
+        districtPreferences:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items: { type: string }
+        accessibility: { type: string, enum: [none, ground_floor, scribe], default: none }
+        scribe: { type: boolean, default: false }
+        dob: { type: string, format: date }
+        name: { type: string }
+        phone: { type: string, nullable: true }
+    QrVerificationResponse:
+      type: object
+      properties:
+        valid: { type: boolean }
+        status: { type: string, enum: [ready, superseded, invalid, invalid_token, unknown_card] }
+        reason: { type: string, nullable: true }
+        examId: { type: string }
+        centreId: { type: string }
+        shiftId: { type: integer }
+        cardVersion: { type: integer }
+    DepartmentEventPayload:
+      type: object
+      properties:
+        revisionId: { type: string, format: uuid }
+        revisionNo: { type: integer }
+        reason: { type: string }
+        candidates:
+          type: array
+          items:
+            type: object
+            properties:
+              applicationNo: { type: string }
+              name: { type: string }
+              rank: { type: integer }
+              normalised: { type: number }
+              postId: { type: string }
+              selected: { type: boolean }
+
+paths:
+  /health:
+    get:
+      summary: Gateway liveness check
+      tags: [Health]
+      responses:
+        '200':
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  service: { type: string, example: gateway }
+
+  /api/v1/auth/login:
+    post:
+      summary: Authenticate any role (candidate, admin, finance, scanning, expert, department)
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: JWT issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+        '401':
+          description: Invalid credentials
+
+  /api/v1/auth/me:
+    get:
+      summary: Inspect current authenticated principal
+      tags: [Auth]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Claims returned }
+
+  /api/v1/public/verify:
+    get:
+      summary: Verify an admit card QR token via query string
+      tags: [Public]
+      parameters:
+        - in: query
+          name: token
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Card status (valid=false if superseded or invalid)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QrVerificationResponse' }
+        '400': { description: Malformed or tampered HMAC token }
+        '404': { description: Unknown card }
+
+  /api/v1/public/verify/{token}:
+    get:
+      summary: Verify an admit card QR token via path parameter
+      tags: [Public]
+      parameters:
+        - in: path
+          name: token
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Card status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QrVerificationResponse' }
+
+  /api/v1/applications:
+    post:
+      summary: Create a draft application for the authenticated candidate
+      tags: [Candidate]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApplicationInput' }
+      responses:
+        '201': { description: Draft application created }
+        '409': { description: Application already exists for candidate }
+
+  /api/v1/applications/me:
+    get:
+      summary: Get current candidate application and preferences
+      tags: [Candidate]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Application record }
+
+  /api/v1/applications/me/preferences:
+    put:
+      summary: Update three district preferences before allocation lock
+      tags: [Candidate]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [districtPreferences]
+              properties:
+                districtPreferences:
+                  type: array
+                  minItems: 3
+                  maxItems: 3
+                  items: { type: string }
+      responses:
+        '200': { description: Preferences updated }
+
+  /api/v1/applications/me/submit:
+    post:
+      summary: Submit draft application for fee payment or waiver
+      tags: [Candidate]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Application submitted }
+
+  /api/v1/applications/me/waiver:
+    post:
+      summary: Request fee waiver for eligible candidate
+      tags: [Candidate]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Waiver recorded }
+
+  /api/v1/applications/me/photo:
+    post:
+      summary: Upload/update candidate photo and trigger urgent admit-card regeneration
+      tags: [Candidate]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [photoBase64]
+              properties:
+                photoBase64: { type: string }
+                contentType: { type: string, default: image/png }
+      responses:
+        '200': { description: Photo stored in object storage and application.photo.changed emitted }
+
+  /api/v1/applications/me/withdraw:
+    post:
+      summary: Withdraw application and invalidate active seat & admit card
+      tags: [Candidate]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Application withdrawn }
+
+  /api/v1/payments/intents:
+    post:
+      summary: Create or idempotently reuse exam fee payment intent (₹500)
+      tags: [Payments]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [applicationId]
+              properties:
+                applicationId: { type: string, format: uuid }
+                purpose: { type: string, enum: [exam_fee, objection], default: exam_fee }
+      responses:
+        '200': { description: Payment intent state }
+
+  /api/v1/me/payments:
+    get:
+      summary: List payments and refunds for the authenticated candidate
+      tags: [Payments]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Payment and refund rows }
+
+  /api/v1/payments/{id}:
+    get:
+      summary: Fetch single payment intent status
+      tags: [Payments]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Payment intent details }
+
+  /api/v1/me/allocation:
+    get:
+      summary: Get active centre and shift allocation for authenticated candidate
+      tags: [Candidate]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Seat allocation or null }
+
+  /api/v1/me/admit-card:
+    get:
+      summary: Poll admit card generation status and metadata
+      tags: [Candidate]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Card status (ready, generating, pending, not_requested) }
+
+  /api/v1/me/admit-card/file:
+    get:
+      summary: Download admit card PDF via presigned S3 redirect
+      tags: [Candidate]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '302': { description: Presigned S3 URL redirect to admit card PDF }
+        '202': { description: Card still generating }
+        '410': { description: Card superseded or withdrawn }
+
+  /api/v1/me/active-keys:
+    get:
+      summary: List active answer keys for objection filing
+      tags: [Candidate]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: examId
+          schema: { type: string }
+      responses:
+        '200': { description: Active keys per shift }
+
+  /api/v1/me/objections:
+    get:
+      summary: List candidate answer-key objections
+      tags: [Candidate]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Candidate objections }
+    post:
+      summary: File a new answer-key objection (₹100 fee payable before review)
+      tags: [Candidate]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [examId, shiftId, questionNo, keyId, reason]
+              properties:
+                examId: { type: string }
+                shiftId: { type: integer }
+                questionNo: { type: integer }
+                keyId: { type: string, format: uuid }
+                reason: { type: string }
+      responses:
+        '201': { description: Objection created }
+
+  /api/v1/me/objections/{id}/pay:
+    post:
+      summary: Pay ₹100 objection fee via idempotent payment intent
+      tags: [Candidate]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Payment intent created/resolved }
+
+  /api/v1/me/results:
+    get:
+      summary: Fetch published result for candidate (clock-gated until announced minute)
+      tags: [Candidate]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Result, active revision metadata, and revision history }
+        '425': { description: Result exists but is not yet past announced visibleAt }
+
+  /api/v1/me/results/{revisionNo}/explanations:
+    get:
+      summary: Inspect per-question scoring and key-revision diff explanation
+      tags: [Candidate]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: revisionNo
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Question-by-question breakdown and changed questions }
+
+  /api/v1/me/notifications:
+    get:
+      summary: List portal notifications and channel delivery receipts
+      tags: [Candidate]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Notification rows and deliveries }
+
+  /api/v1/departments/me/events:
+    get:
+      summary: Pull-feed of signed selection/result notifications for the recruiting department
+      tags: [Department]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Ordered list of department notifications with HMAC signature metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        kind: { type: string }
+                        revision_id: { type: string, format: uuid }
+                        status: { type: string, enum: [pending, delivered, failed] }
+                        signature: { type: string }
+                        payload: { $ref: '#/components/schemas/DepartmentEventPayload' }
+
+  /api/v1/departments/me/selected:
+    get:
+      summary: List currently selected candidates for the authenticated recruiting department
+      tags: [Department]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Selected candidate list from the latest delivered/published revision }
+
+  /api/v1/hubs/batches:
+    post:
+      summary: Register or idempotently resume a scan batch manifest
+      tags: [Scanning Hub]
+      security: [{ bearerAuth: [] }, { hubToken: [] }]
+      responses:
+        '200': { description: Existing batch reused (idempotent duplicate batch) }
+        '201': { description: New scan batch opened }
+
+  /api/v1/hubs/batches/{id}/sheets/{serial}:
+    put:
+      summary: Upload individual PNG sheet chunk verified by x-content-sha256
+      tags: [Scanning Hub]
+      security: [{ hubToken: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: path
+          name: serial
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Sheet validated and persisted to S3 }
+        '422': { description: Corrupt image quarantined into review queue }
+
+  /api/v1/hubs/batches/{id}/complete:
+    post:
+      summary: Complete batch once all expected sheets are uploaded or quarantined
+      tags: [Scanning Hub]
+      security: [{ bearerAuth: [] }, { hubToken: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Batch completed and scan.batch.completed emitted }
+        '409': { description: Missing sheet chunks }
+
+  /api/v1/hubs/batches/{id}:
+    get:
+      summary: Inspect batch progress and per-sheet status for upload resumption
+      tags: [Scanning Hub]
+      security: [{ bearerAuth: [] }, { hubToken: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Batch state and missing/uploaded serials }
+
+  /api/v1/webhooks/gateway:
+    post:
+      summary: Payment gateway HMAC-signed callback
+      tags: [Webhooks]
+      security: [{ gatewayWebhookHmac: [] }]
+      responses:
+        '200': { description: Callback processed idempotently }
+        '401': { description: Invalid HMAC signature }
+
+  /api/v1/webhooks/sms:
+    post:
+      summary: SMS vendor delivery receipt webhook
+      tags: [Webhooks]
+      security: [{ smsWebhookHmac: [] }]
+      responses:
+        '200': { description: Receipt recorded }
+
+  /api/v1/webhooks/whatsapp:
+    post:
+      summary: WhatsApp vendor delivery receipt webhook (triggers SMS fallback on failure)
+      tags: [Webhooks]
+      security: [{ whatsappWebhookHmac: [] }]
+      responses:
+        '200': { description: Receipt recorded }
+
+  /api/v1/admin/allocation-runs:
+    get:
+      summary: List allocation runs
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Recent allocation runs }
+    post:
+      summary: Trigger deterministic seat allocation run
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '202': { description: Allocation run queued }
+
+  /api/v1/admin/centres/{id}/cancel:
+    post:
+      summary: Cancel a centre and reallocate affected candidates without disturbing others
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '202': { description: Cancellation reallocation queued }
+
+  /api/v1/admin/card-runs:
+    get:
+      summary: List admit card generation runs
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Card runs }
+    post:
+      summary: Start bulk or priority admit card generation run
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '202': { description: Card run queued }
+
+  /api/v1/admin/attendance:
+    post:
+      summary: Submit centre attendance records (idempotent, effective-time ordered)
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Attendance ingested }
+
+  /api/v1/admin/sheets/review:
+    get:
+      summary: List unreadable and corrupt sheets awaiting manual review
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Open review items }
+
+  /api/v1/admin/sheets/{id}/review:
+    post:
+      summary: Resolve a manual-review sheet with verified answers
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Sheet resolved and queued for scoring }
+
+  /api/v1/admin/keys:
+    post:
+      summary: Create draft answer key for a shift
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Key created }
+
+  /api/v1/admin/key-releases/{id}/activate:
+    post:
+      summary: Atomically activate answer key release across all shifts and trigger scoring/rescoring
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Key release activated and scoring queued }
+
+  /api/v1/admin/objections/{id}/review:
+    post:
+      summary: Uphold or reject a paid objection (upheld emits objection.upheld for exact-once refund)
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Objection decision recorded }
+
+  /api/v1/admin/normalisations:
+    post:
+      summary: Compute and activate shift normalisation version
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Normalisation activated }
+
+  /api/v1/admin/result-revisions:
+    post:
+      summary: Build numbered immutable result revision snapshot
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Revision prepared }
+
+  /api/v1/admin/result-revisions/{id}/publish:
+    post:
+      summary: Publish revision (gated on completeness barrier and clock visibleAt)
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Revision published }
+        '409': { description: Completeness barrier not met (missing or unresolved sheets) }
+
+  /api/v1/admin/readmodels/rebuild:
+    post:
+      summary: Delete and deterministically rebuild result_lookup and merit_lookup from scoring history
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Rebuild completed with merit hash comparison }
+
+  /api/v1/admin/clock:
+    get:
+      summary: Read virtual platform clock offset and current ISO time
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Clock state }
+    post:
+      summary: Advance, set, or reset virtual platform clock for publication testing
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Updated clock state }
+
+  /api/v1/admin/departments/retry:
+    post:
+      summary: Retry pending or failed department webhook deliveries
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Retry jobs queued }
+
+  /api/v1/admin/invariants:
+    get:
+      summary: Aggregate live invariant self-checks across all services
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Per-service invariant check results }
+
+  /api/v1/admin/traces/{traceId}:
+    get:
+      summary: Fetch cross-service trace spans for a single correlation/trace ID
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: traceId
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Aggregated spans from all reachable services }
