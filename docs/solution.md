@@ -120,4 +120,4 @@ Each domain service owns its own PostgreSQL database (`pariksha_<service>`), pre
   - Added `pool.on('error')`, TCP keepalive, and outbox advisory-lock reconnection in `packages/platform/src/db.ts` and `packages/platform/src/outbox.ts` after observing `ETIMEDOUT` crashes over remote Postgres.
   - Replaced cross-database scenario harness queries with internal API calls and scoped `centres`/`centre_shift_capacity` by `exam_id`.
   - Fixed `Dockerfile` `NODE_ENV=production` skipping `devDependencies` (`tsc`/`vite`) during `npm ci`, synced `package-lock.json` across `tools/*` workspaces, and wired `supervisor` to Railway's dynamic `PORT`.
-  - Verified live Railway deployment (`https://parikshahub-production-4309dad7.up.railway.app`) across `/health`, SPA delivery, all 6 demo role logins, and `/api/v1/admin/invariants`.
+  - Verified live Railway deployment (`https://parikshahub-production-1eaab04a.up.railway.app`) across `/health`, SPA delivery, all 6 demo role logins, and `/api/v1/admin/invariants`.

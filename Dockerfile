@@ -35,4 +35,4 @@ RUN npm run build
 
 ENV NODE_ENV=production
 EXPOSE 3000
-CMD ["node", "tools/supervisor/dist/index.js"]
+CMD ["sh", "-c", "node tools/migrate/dist/index.js && node tools/seed/dist/index.js && exec node tools/supervisor/dist/index.js"]

@@ -2,7 +2,7 @@
 
 ## 1. Deployed Architecture & Environment
 
-- **Live URL:** `https://parikshahub-production-4309dad7.up.railway.app`
+- **Live URL:** `https://parikshahub-production-1eaab04a.up.railway.app`
 - **Compute:** Railway service `parikshahub` built from [`Dockerfile`](../Dockerfile) running `node tools/supervisor/dist/index.js` (API gateway on `$PORT`, 9 microservices on `3001–3009`, 5 simulators on `4101–4105`).
 - **PostgreSQL 18 (`Postgres`):** 1 logical database per service (`pariksha_identity`, `pariksha_application`, `pariksha_payment`, `pariksha_allocation`, `pariksha_admitcard`, `pariksha_scanning`, `pariksha_scoring`, `pariksha_notification`, `pariksha_readmodel`) on Railway private network (`postgres.railway.internal`).
 - **Redis 8.2 (`Redis`):** Persistent AOF/RDB instance backing BullMQ job queues, Redis Streams (`pariksha:events`, `pariksha:events:dlq`), virtual `Clock` offset, and vendor token-bucket rate limiters.

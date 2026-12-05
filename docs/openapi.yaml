@@ -7,7 +7,7 @@ info:
     administrators, finance officers, scanning hubs, subject experts, recruiting departments,
     public QR verification, and vendor/gateway webhooks.
 servers:
-  - url: https://parikshahub-production-4309dad7.up.railway.app
+  - url: https://parikshahub-production-1eaab04a.up.railway.app
     description: Railway production deployment
   - url: http://localhost:3000
     description: Local Docker Compose / Supervisor gateway

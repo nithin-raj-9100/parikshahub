@@ -2,7 +2,7 @@
 
 Event-driven examination lifecycle platform for the Saptagiri State Recruitment Board — covering application intake, idempotent fee settlement, deterministic centre allocation, resilient admit-card generation with live QR verification, resumable answer-sheet ingestion, versioned scoring & shift normalisation, objection refunds, clock-gated result publication, and multi-channel notifications.
 
-- **Live Deployment:** https://parikshahub-production-4309dad7.up.railway.app
+- **Live Deployment:** https://parikshahub-production-1eaab04a.up.railway.app
 - **Walkthrough Video:** _Add Google Drive / Loom link with view access before submitting_
 
 ## Demo Logins
