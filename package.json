@@ -1,0 +1,67 @@
+{
+  "name": "parikshahub",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ParikshaHub - exam lifecycle platform for the Saptagiri State Recruitment Board",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "simulators/*",
+    "apps/*",
+    "tools/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm run build -w @pariksha/contracts && npm run build -w @pariksha/platform && npm run build --workspaces --if-present",
+    "typecheck": "npm run build && npx tsc -p apps/web/tsconfig.json --noEmit",
+    "migrate": "tsx tools/migrate/src/index.ts",
+    "seed": "tsx tools/seed/src/index.ts",
+    "scenario": "tsx tools/scenario-runner/src/cli.ts",
+    "loadtest": "tsx tools/load-test/src/cli.ts",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "start": "node tools/supervisor/dist/index.js",
+    "dev": "tsx tools/dev/src/index.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.700.0",
+    "@aws-sdk/s3-request-presigner": "^3.700.0",
+    "bcryptjs": "^2.4.3",
+    "bullmq": "^5.34.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "drizzle-orm": "^0.38.3",
+    "express": "^4.21.2",
+    "http-proxy-middleware": "^3.0.3",
+    "ioredis": "^5.4.2",
+    "jsonwebtoken": "^9.0.2",
+    "pdfkit": "^0.15.0",
+    "pg": "^8.13.1",
+    "pg-copy-streams": "^7.0.0",
+    "pino": "^9.5.0",
+    "qrcode": "^1.5.4",
+    "ulid": "^2.3.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/autocannon": "^7.12.6",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/jsonwebtoken": "^9.0.7",
+    "@types/node": "^22.10.0",
+    "@types/pdfkit": "^0.13.9",
+    "@types/pg": "^8.11.10",
+    "@types/pg-copy-streams": "^1.2.5",
+    "@types/qrcode": "^1.5.5",
+    "autocannon": "^7.15.0",
+    "drizzle-kit": "^0.30.1",
+    "fast-check": "^3.23.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "type": "module"
+}

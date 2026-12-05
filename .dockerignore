@@ -1,0 +1,11 @@
+node_modules
+.git
+dist
+apps/web/dist
+coverage
+.env
+.env.local
+*.log
+.DS_Store
+tmp
+data

@@ -1,0 +1,140 @@
+name: parikshahub
+
+x-app-env: &app-env
+  NODE_ENV: production
+  LOG_LEVEL: info
+  DATABASE_URL: postgresql://pariksha:pariksha@postgres:5432/railway
+  REDIS_URL: redis://redis:6379
+  S3_ENDPOINT: http://minio:9000
+  S3_PUBLIC_ENDPOINT: http://localhost:9000
+  S3_REGION: us-east-1
+  S3_ACCESS_KEY: pariksha
+  S3_SECRET_KEY: pariksha_demo
+  S3_BUCKET: pariksha-files
+  S3_FORCE_PATH_STYLE: 'true'
+  JWT_SECRET: pariksha-demo-jwt-secret-change-me
+  INTERNAL_TOKEN: pariksha-demo-internal-token-change-me
+  QR_SIGNING_KEY: pariksha-demo-qr-key-change-me
+  QR_KEY_ID: demo-1
+  DEPARTMENT_WEBHOOK_SECRET: pariksha-demo-department-secret-change-me
+  PAYMENT_GATEWAY_SECRET: pariksha-gateway-secret
+  SMS_WEBHOOK_SECRET: pariksha-sms-secret
+  WHATSAPP_WEBHOOK_SECRET: pariksha-whatsapp-secret
+  PUBLIC_BASE_URL: http://localhost:3000
+  CORS_ORIGIN: http://localhost:3000
+  IDENTITY_URL: http://localhost:3001
+  APPLICATION_URL: http://localhost:3002
+  PAYMENT_URL: http://localhost:3003
+  ALLOCATION_URL: http://localhost:3004
+  ADMITCARD_URL: http://localhost:3005
+  SCANNING_URL: http://localhost:3006
+  SCORING_URL: http://localhost:3007
+  NOTIFICATION_URL: http://localhost:3008
+  READMODEL_URL: http://localhost:3009
+  PAYMENT_GATEWAY_URL: http://localhost:4101
+  SMS_VENDOR_URL: http://localhost:4102
+  WHATSAPP_VENDOR_URL: http://localhost:4103
+  SCANNING_HUB_URL: http://localhost:4104
+  DEPARTMENT_ENDPOINT_URL: http://localhost:4105
+  SEED_APPLICANTS: '500'
+  SEED_CENTRES: '450'
+  SEED_DISTRICTS: '30'
+  SEED_DEPARTMENTS: '40'
+  SEED_POSTS: '3200'
+  SEED_EXAM_ID: exam-demo
+  SIM_DEFAULT_SEED: '42'
+  SIM_SMS_RATE_PER_SEC: '100'
+  SIM_WHATSAPP_RATE_PER_SEC: '600'
+  SIM_SMS_DROP_RATE: '0.02'
+  SIM_RECEIPT_TIMEOUT_MS: '60000'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pariksha
+      POSTGRES_PASSWORD: pariksha
+      POSTGRES_DB: railway
+    ports:
+      - '5433:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U pariksha -d railway']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: minio/minio:latest
+    command: ['server', '/data', '--console-address', ':9001']
+    environment:
+      MINIO_ROOT_USER: pariksha
+      MINIO_ROOT_PASSWORD: pariksha_demo
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 pariksha pariksha_demo &&
+      mc mb -p local/pariksha-files || true
+      "
+
+  migrate:
+    build: .
+    command: ['node', 'tools/migrate/dist/index.js']
+    environment: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  seed:
+    build: .
+    command: ['node', 'tools/seed/dist/index.js']
+    environment: *app-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  app:
+    build: .
+    environment: *app-env
+    ports:
+      - '3000:3000'
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
